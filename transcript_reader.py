@@ -1,71 +1,59 @@
-import os
-import tempfile
 
-from youtube_transcript_api import YouTubeTranscriptApi
-from yt_dlp import YoutubeDL
-from faster_whisper import WhisperModel
+import os
+import json
+import html
+import urllib.request
+import urllib.parse
 
 
 def get_transcript(video_id):
-    # 1. Önce YouTube altyazısını dene
+    api_key = os.getenv("RAPIDAPI_KEY")
+
+    if not api_key:
+        print("RapidAPI anahtarı bulunamadı.")
+        return None
+
+    host = "youtube-transcript3.p.rapidapi.com"
+
+    params = urllib.parse.urlencode({
+        "videoId": video_id
+    })
+
+    url = f"https://{host}/api/transcript?{params}"
+
+    headers = {
+        "x-rapidapi-key": api_key,
+        "x-rapidapi-host": host
+    }
+
     try:
-        api = YouTubeTranscriptApi()
-        transcript = api.fetch(
-            video_id,
-            languages=["tr", "en", "ru"]
+        request = urllib.request.Request(
+            url, headers=headers
         )
 
-        text = " ".join(item.text for item in transcript)
+        with urllib.request.urlopen(
+            request, timeout=30
+        ) as response:
+            data = json.loads(response.read())
 
-        if len(text.strip()) >= 100:
-            print("YouTube altyazısı başarıyla alındı.")
-            return text
+        if not data.get("success"):
+            print("Altyazı alınamadı.")
+            return None
 
-    except Exception as error:
-        print("YouTube altyazısı alınamadı:", error)
+        transcript = data.get("transcript", [])
 
-    # 2. Altyazı yoksa videonun sesini indir
-    try:
-        with tempfile.TemporaryDirectory() as folder:
-            options = {
-                "format": "bestaudio/best",
-                "outtmpl": os.path.join(folder, "audio.%(ext)s"),
-                "quiet": True,
-                "no_warnings": True,
-            }
+        text = " ".join(
+            html.unescape(item.get("text", ""))
+            for item in transcript
+        ).strip()
 
-            url = f"https://www.youtube.com/watch?v={video_id}"
+        if len(text) < 100:
+            print("Altyazı çok kısa.")
+            return None
 
-            with YoutubeDL(options) as ydl:
-                info = ydl.extract_info(url, download=True)
-                audio_path = ydl.prepare_filename(info)
-
-            if not os.path.exists(audio_path):
-                raise RuntimeError("Ses dosyası bulunamadı.")
-
-            # 3. Whisper ile sesi metne çevir
-            model = WhisperModel(
-                "tiny",
-                device="cpu",
-                compute_type="int8"
-            )
-
-            segments, info = model.transcribe(
-                audio_path,
-                beam_size=1
-            )
-
-            text = " ".join(
-                segment.text for segment in segments
-            ).strip()
-
-            if len(text) < 100:
-                print("Whisper metni çok kısa.")
-                return None
-
-            print("Whisper ile metin başarıyla oluşturuldu.")
-            return text
+        print("RapidAPI: Altyazı başarıyla alındı.")
+        return text
 
     except Exception as error:
-        print("Whisper ile dönüştürme başarısız:", error)
+        print("RapidAPI hatası:", error)
         return None
