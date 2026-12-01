@@ -1,6 +1,6 @@
 from faster_whisper import WhisperModel
 
-AUDIO_FILE = "video_ilk_10_dakika.mp3"
+AUDIO_FILE = "6530240106363757809.mov"
 
 print("Whisper modeli yükleniyor...")
 
