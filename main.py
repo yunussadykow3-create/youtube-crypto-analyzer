@@ -119,7 +119,7 @@ def main():
         videos,
         key=lambda video: video["views"],
         reverse=True
-    )[:10]
+    )[:1]
 
     learned = 0
     failed = 0
